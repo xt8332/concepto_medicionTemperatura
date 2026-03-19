@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thermal Monitoring System · Horno Ausmelt · MINSUR</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-annotation/3.0.1/chartjs-plugin-annotation.min.js"></script>
+<style>
+  /* ═══ RESET & BASE ═══ */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #040b18;
+    color: #e2e8f0;
+    font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: #0a1628; }
+  ::-webkit-scrollbar-thumb { background: #1e3a5f; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #22d3ee; }
+
+  /* ═══ HEADER ═══ */
+  .header {
+    background: linear-gradient(180deg, #0a1930 0%, #061220 100%);
+    border-bottom: 1px solid #1e3a5f;
+    padding: 14px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .header-left { display: flex; align-items: center; gap: 16px; }
+  .header-logo {
+    width: 36px; height: 36px; border-radius: 8px;
+    background: linear-gradient(135deg, #06b6d4, #0891b2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 900; color: #fff; flex-shrink: 0;
+  }
+  .header-title { font-size: 15px; font-weight: 700; color: #f1f5f9; letter-spacing: 1.2px; }
+  .header-sub { font-size: 10px; color: #64748b; letter-spacing: 0.5px; margin-top: 1px; }
+  .header-right { display: flex; align-items: center; gap: 20px; }
+  .header-divider { width: 1px; height: 30px; background: #1e3a5f; }
+  .clock { font-size: 22px; font-weight: 700; color: #f1f5f9; font-variant-numeric: tabular-nums; }
+  .date-text { font-size: 10px; color: #64748b; }
+
+  /* ═══ STATS BAR ═══ */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    background: #0a1628;
+    border-bottom: 1px solid #1e3a5f;
+  }
+  .stat-item {
+    padding: 12px 20px;
+    background: #061220;
+    border-right: 1px solid rgba(30, 58, 95, 0.13);
+  }
+  .stat-item:last-child { border-right: none; }
+  .stat-label { font-size: 9px; color: #64748b; letter-spacing: 1px; margin-bottom: 4px; }
+  .stat-value { font-size: 24px; font-weight: 800; }
+
+  /* ═══ TABS ═══ */
+  .tabs-bar {
+    display: flex;
+    background: #0a1628;
+    border-bottom: 1px solid #1e3a5f;
+    padding: 0 24px;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    padding: 12px 20px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    color: #64748b;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { color: #94a3b8; }
+  .tab-btn.active { color: #22d3ee; border-bottom-color: #22d3ee; }
+
+  /* ═══ MAIN LAYOUT ═══ */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 340px 1fr 320px;
+    min-height: calc(100vh - 180px);
+  }
+  .panel-left {
+    background: #061220;
+    border-right: 1px solid #1e3a5f;
+    padding: 20px;
+  }
+  .panel-center {
+    background: #040b18;
+    padding: 20px;
+    overflow: hidden;
+  }
+  .panel-right {
+    background: #061220;
+    border-left: 1px solid #1e3a5f;
+    padding: 16px;
+  }
+
+  /* ═══ COMMON COMPONENTS ═══ */
+  .section-label {
+    font-size: 10px;
+    color: #64748b;
+    letter-spacing: 1.2px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .card {
+    padding: 14px;
+    background: #0a1930;
+    border-radius: 8px;
+    border: 1px solid #1e3a5f;
+    margin-bottom: 12px;
+  }
+  .badge {
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    display: inline-block;
+  }
+  .badge-normal { background: #064e3b; color: #34d399; }
+  .badge-warning { background: #78350f; color: #fbbf24; }
+  .badge-critical { background: #7f1d1d; color: #f87171; }
+  .ai-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #1e1b4b;
+    border-radius: 20px;
+    margin-bottom: 12px;
+    border: 1px solid #4c1d95;
+    font-size: 10px;
+    color: #a78bfa;
+    font-weight: 600;
+  }
+
+  /* ═══ ZONE DETAIL ═══ */
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .detail-box {
+    background: #061220;
+    padding: 10px;
+    border-radius: 6px;
+  }
+  .detail-label { font-size: 9px; color: #64748b; letter-spacing: 0.5px; }
+  .detail-value { font-size: 22px; font-weight: 800; }
+  .ai-pred-box {
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: #1e1b4b;
+    border-radius: 6px;
+    border: 1px solid #4c1d95;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ═══ ZONE GRID ═══ */
+  .zone-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+  .zone-card {
+    padding: 10px 8px;
+    background: #061220;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: center;
+    border: 1px solid #1e293b;
+    transition: all 0.2s;
+  }
+  .zone-card:hover { border-color: #1e3a5f; }
+  .zone-card.selected { background: #0a1930; border-color: #22d3ee; }
+
+  /* ═══ CHART AREA ═══ */
+  .chart-container { height: 280px; margin-bottom: 20px; position: relative; }
+  .chart-legend {
+    display: flex;
+    gap: 12px;
+    margin: 12px 0 16px;
+    flex-wrap: wrap;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 10px; color: #94a3b8; }
+
+  /* ═══ PREDICTION CARDS ═══ */
+  .prediction-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .prediction-card {
+    padding: 14px;
+    background: #0a1930;
+    border-radius: 8px;
+    border: 1px solid #4c1d95;
+  }
+
+  /* ═══ THERMAL IMAGE ═══ */
+  .thermal-img {
+    height: 180px;
+    border-radius: 6px;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(135deg, #1a1a6e 0%, #2d1b69 15%, #5b2170 30%, #a83279 45%, #e8522e 60%, #f5a623 75%, #f7e14d 90%, #fff 100%);
+  }
+  .hotspot {
+    position: absolute;
+    top: 30%; left: 60%;
+    width: 60px; height: 60px;
+    border: 2px solid #ef4444;
+    border-radius: 50%;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .hotspot-label {
+    position: absolute;
+    top: -20px; left: 50%;
+    transform: translateX(-50%);
+    background: #ef4444;
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  /* ═══ ANOMALY GRID ═══ */
+  .anomaly-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .anomaly-card {
+    padding: 12px;
+    background: #0a1930;
+    border-radius: 8px;
+  }
+
+  /* ═══ DEGRADATION ═══ */
+  .deg-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .deg-bar-track {
+    height: 6px;
+    background: #1e293b;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+  .deg-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1s ease;
+  }
+  .scale-item {
+    display: flex;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid #1e293b;
+  }
+  .scale-item:last-child { border-bottom: none; }
+  .reco-box {
+    margin-top: 14px;
+    padding: 10px;
+    background: rgba(127, 29, 29, 0.13);
+    border-radius: 6px;
+    border: 1px solid #7f1d1d;
+  }
+
+  /* ═══ HUELLA GRID ═══ */
+  .huella-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .huella-card {
+    background: #0a1930;
+    border-radius: 8px;
+    padding: 12px;
+    border: 1px solid #1e3a5f;
+  }
+
+  /* ═══ ALERTS ═══ */
+  .alert-item {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    background: #0a1628;
+    border-radius: 0 6px 6px 0;
+    margin-bottom: 6px;
+    align-items: flex-start;
+  }
+  .cam-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid #1e293b;
+  }
+  .cam-row:last-child { border-bottom: none; }
+
+  /* ═══ TABS CONTENT ═══ */
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* ═══ TEMP SCALE ═══ */
+  .temp-gradient {
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #22d3ee, #34d399, #fbbf24, #ef4444);
+    margin-top: 14px;
+  }
+  .temp-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+  }
+
+  /* ═══ ANIMATION ═══ */
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.1); }
+  }
+
+  /* ═══ RESPONSIVE ═══ */
+  @media (max-width: 1200px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .panel-left, .panel-right { border: none; border-bottom: 1px solid #1e3a5f; }
+    .stats-bar { grid-template-columns: repeat(3, 1fr); }
+    .zone-grid { grid-template-columns: repeat(3, 1fr); }
+    .prediction-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- HEADER                                 -->
+<!-- ═══════════════════════════════════════ -->
+<header class="header">
+  <div class="header-left">
+    <div class="header-logo">A</div>
+    <div>
+      <div class="header-title">THERMAL MONITORING SYSTEM</div>
+      <div class="header-sub">HORNO AUSMELT #2 · MINSUR · FUNDICIÓN PISCO</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div style="text-align:right">
+      <div style="font-size:11px;color:#64748b">PROCESO ACTIVO</div>
+      <div style="font-size:12px;font-weight:700;letter-spacing:0.5px;color:#f59e0b">⬤ FUSIÓN</div>
+    </div>
+    <div class="header-divider"></div>
+    <div style="text-align:right">
+      <div id="clock" class="clock"></div>
+      <div id="dateDisplay" class="date-text"></div>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- STATS BAR                              -->
+<!-- ═══════════════════════════════════════ -->
+<div class="stats-bar">
+  <div class="stat-item">
+    <div class="stat-label">ZONAS MONITOREADAS</div>
+    <div class="stat-value" style="color:#22d3ee">10</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">ESTADO NORMAL</div>
+    <div class="stat-value" style="color:#34d399">6</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">PRECAUCIÓN</div>
+    <div class="stat-value" style="color:#fbbf24">3</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">CRÍTICO</div>
+    <div class="stat-value" style="color:#ef4444">1</div>
+  </div>
+  <div class="stat-item">
+    <div class="stat-label">ALERTAS IA (24H)</div>
+    <div class="stat-value" style="color:#8b5cf6">4</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- TABS                                   -->
+<!-- ═══════════════════════════════════════ -->
+<nav class="tabs-bar">
+  <button class="tab-btn active" data-tab="overview">VISTA GENERAL</button>
+  <button class="tab-btn" data-tab="prediction">PREDICCIÓN IA</button>
+  <button class="tab-btn" data-tab="anomalies">ANOMALÍAS</button>
+  <button class="tab-btn" data-tab="degradation">DEGRADACIÓN</button>
+</nav>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- MAIN 3-COLUMN LAYOUT                   -->
+<!-- ═══════════════════════════════════════ -->
+<div class="main-grid">
+
+  <!-- ─── LEFT: Furnace ─── -->
+  <aside class="panel-left">
+    <div class="section-label">MAPA TÉRMICO · VISTA ESQUEMÁTICA</div>
+    <svg id="furnaceSvg" viewBox="0 0 320 400" style="width:100%;max-width:320px"></svg>
+    <div id="zoneDetail" class="card" style="margin-top:16px"></div>
+    <div class="temp-gradient"></div>
+    <div class="temp-labels">
+      <span style="font-size:9px;color:#64748b">40°C</span>
+      <span style="font-size:9px;color:#64748b">50°C</span>
+      <span style="font-size:9px;color:#64748b">60°C</span>
+    </div>
+  </aside>
+
+  <!-- ─── CENTER: Content ─── -->
+  <main class="panel-center">
+
+    <!-- TAB: Overview -->
+    <section id="tab-overview" class="tab-content active">
+      <div class="section-label" id="trendLabel">TENDENCIA DE TEMPERATURA · CILINDRO 28 · ÚLTIMAS 24 HORAS</div>
+      <div class="chart-container"><canvas id="chartOverview"></canvas></div>
+      <div class="section-label">RESUMEN DE TODAS LAS ZONAS</div>
+      <div class="zone-grid" id="zoneGrid"></div>
+    </section>
+
+    <!-- TAB: Prediction -->
+    <section id="tab-prediction" class="tab-content">
+      <div class="section-label" id="predLabel">FORECASTING · CILINDRO 28 · PREDICCIÓN A 8 HORAS</div>
+      <div class="ai-tag">🧠 MODELO: TEMPORAL FUSION TRANSFORMER</div>
+      <div class="chart-container"><canvas id="chartPrediction"></canvas></div>
+      <div class="chart-legend">
+        <div class="legend-item"><div style="width:24px;height:3px;border-radius:2px;background:#06b6d4"></div>Temperatura real</div>
+        <div class="legend-item"><div style="width:24px;height:3px;border-radius:2px;background:#8b5cf6"></div>Predicción IA</div>
+        <div class="legend-item"><div style="width:24px;height:10px;border-radius:2px;background:rgba(139,92,246,0.15)"></div>Intervalo confianza 95%</div>
+      </div>
+      <div class="section-label">ZONAS CON PREDICCIÓN DE ALERTA</div>
+      <div class="prediction-grid" id="predictionCards"></div>
+    </section>
+
+    <!-- TAB: Anomalies -->
+    <section id="tab-anomalies" class="tab-content">
+      <div class="section-label">DETECCIÓN DE ANOMALÍAS · AUTOENCODER CNN + VISION TRANSFORMER</div>
+      <div class="ai-tag">🧠 DETECCIÓN AUTOMÁTICA EN TIEMPO REAL</div>
+      <div class="card" style="padding:16px;margin-bottom:16px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:10px">
+          <span style="font-size:10px;color:#64748b;font-weight:600;letter-spacing:0.5px">IMAGEN TERMOGRÁFICA · C. SUP. NORTE · EN VIVO</span>
+          <span style="font-size:10px;color:#ef4444;font-weight:700">⬤ ANOMALÍA DETECTADA</span>
+        </div>
+        <div class="thermal-img">
+          <div class="hotspot"><div class="hotspot-label">55.2°C</div></div>
+          <div style="position:absolute;bottom:8px;left:8px;background:rgba(0,0,0,0.7);padding:4px 8px;border-radius:4px;font-size:10px;color:#fff">
+            Score anomalía: <span style="color:#ef4444;font-weight:700">0.87</span> (umbral: 0.65)
+          </div>
+        </div>
+      </div>
+      <div class="section-label">SCORE DE ANOMALÍA POR ZONA</div>
+      <div class="anomaly-grid" id="anomalyGrid"></div>
+    </section>
+
+    <!-- TAB: Degradation -->
+    <section id="tab-degradation" class="tab-content">
+      <div class="section-label">ÍNDICE DE DEGRADACIÓN TÉRMICA · SALUD DEL REFRACTARIO</div>
+      <div class="ai-tag">🧠 NIVEL 3 · MANTENIMIENTO PREDICTIVO</div>
+      <div class="deg-grid">
+        <div class="card" style="margin:0">
+          <div class="section-label" style="margin-bottom:12px">ÍNDICE DE DEGRADACIÓN POR ZONA</div>
+          <div id="degBars"></div>
+        </div>
+        <div class="card" style="margin:0">
+          <div class="section-label" style="margin-bottom:12px">ESCALA DE DEGRADACIÓN</div>
+          <div id="degScale"></div>
+          <div class="reco-box">
+            <div style="font-size:10px;color:#f87171;font-weight:700">RECOMENDACIÓN IA</div>
+            <div style="font-size:11px;color:#fca5a5;margin-top:4px;line-height:1.5">
+              C. Sup. Norte (62%): Probabilidad del 70% de requerir mantenimiento en los próximos 30 días. Programar intervención en próxima parada.
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="section-label">HUELLA TÉRMICA · COMPARACIÓN TEMPORAL</div>
+      <div class="huella-grid" id="huellaGrid"></div>
+    </section>
+  </main>
+
+  <!-- ─── RIGHT: Alerts ─── -->
+  <aside class="panel-right">
+    <div class="section-label">REGISTRO DE ALERTAS Y EVENTOS</div>
+    <div style="display:flex;gap:4px;margin-bottom:12px">
+      <button style="padding:3px 10px;border-radius:20px;font-size:10px;font-weight:600;background:#1e3a5f;color:#94a3b8;border:1px solid #1e3a5f;cursor:pointer;font-family:inherit">Todas</button>
+      <button style="padding:3px 10px;border-radius:20px;font-size:10px;font-weight:600;background:transparent;color:#ef4444;border:1px solid #1e293b;cursor:pointer;font-family:inherit">Críticas</button>
+      <button style="padding:3px 10px;border-radius:20px;font-size:10px;font-weight:600;background:transparent;color:#8b5cf6;border:1px solid #1e293b;cursor:pointer;font-family:inherit">IA</button>
+    </div>
+    <div id="alertsList" style="max-height:420px;overflow-y:auto"></div>
+
+    <div class="card" style="margin-top:16px">
+      <div style="font-size:10px;color:#64748b;letter-spacing:0.5px;margin-bottom:8px;font-weight:600">CÁMARAS FLIR A70</div>
+      <div id="camerasList"></div>
+    </div>
+
+    <div class="card">
+      <div style="margin-bottom:4px;font-size:10px;color:#64748b">Protocolo: <span style="color:#94a3b8">Modbus TCP/IP</span></div>
+      <div style="margin-bottom:4px;font-size:10px;color:#64748b">DCS: <span style="color:#94a3b8">Yokogawa</span></div>
+      <div style="font-size:10px;color:#64748b">Resolución: <span style="color:#94a3b8">640×480 (307,200 pts)</span></div>
+    </div>
+  </aside>
+</div>
+
+<!-- ═══════════════════════════════════════ -->
+<!-- JAVASCRIPT                             -->
+<!-- ═══════════════════════════════════════ -->
+<script>
+// ──────────────────────────────────────────
+// DATA
+// ──────────────────────────────────────────
+const zones = [
+  { id: "c28", name: "Cilindro 28", temp: 49.8, trend: "up", status: "warning", pred: { hours: 4.5, target: 60 } },
+  { id: "c30", name: "Cilindro 30", temp: 44.2, trend: "stable", status: "normal", pred: null },
+  { id: "c27", name: "Cilindro 27", temp: 46.1, trend: "stable", status: "normal", pred: null },
+  { id: "c26", name: "Cilindro 26", temp: 52.3, trend: "up", status: "warning", pred: { hours: 6.2, target: 60 } },
+  { id: "c25", name: "Cilindro 25", temp: 43.8, trend: "down", status: "normal", pred: null },
+  { id: "c24", name: "Cilindro 24", temp: 45.1, trend: "stable", status: "normal", pred: null },
+  { id: "c29", name: "Cilindro 29", temp: 41.7, trend: "down", status: "normal", pred: null },
+  { id: "v_este", name: "Virola Este", temp: 47.9, trend: "up", status: "normal", pred: null },
+  { id: "v_oeste", name: "Virola Oeste", temp: 43.5, trend: "stable", status: "normal", pred: null },
+  { id: "cs_norte", name: "C. Sup. Norte", temp: 55.2, trend: "up", status: "critical", pred: { hours: 1.8, target: 60 } },
+];
+
+const alertsData = [
+  { time: "14:32", zone: "C. Sup. Norte", type: "critical", msg: "Temperatura 55.2°C supera umbral máximo (54°C)", ai: false },
+  { time: "14:15", zone: "Cilindro 28", type: "ai-warning", msg: "Predicción: alcanzará 60°C en ~4.5 horas", ai: true },
+  { time: "13:58", zone: "Cilindro 26", type: "ai-warning", msg: "Predicción: alcanzará 60°C en ~6.2 horas", ai: true },
+  { time: "13:45", zone: "C. Sup. Norte", type: "ai-anomaly", msg: "Anomalía detectada: hotspot creciente zona inferior", ai: true },
+  { time: "12:20", zone: "Cilindro 28", type: "warning", msg: "Temperatura 50.1°C en umbral de precaución", ai: false },
+  { time: "11:05", zone: "Virola Este", type: "ai-info", msg: "Cambio de perfil térmico detectado vs baseline", ai: true },
+  { time: "09:30", zone: "Cilindro 30", type: "normal", msg: "Temperatura normalizada tras cambio de ciclo", ai: false },
+];
+
+const degradationData = [
+  { zone: "C. Sup. Norte", value: 62, status: "high" },
+  { zone: "Cilindro 28", value: 45, status: "medium" },
+  { zone: "Cilindro 26", value: 38, status: "medium" },
+  { zone: "Virola Este", value: 28, status: "low" },
+  { zone: "Cilindro 27", value: 18, status: "ok" },
+  { zone: "Cilindro 30", value: 12, status: "ok" },
+];
+
+const anomalyScores = [
+  { zone: "C. Sup. Norte", score: 0.87, status: "anomaly" },
+  { zone: "Cilindro 28", score: 0.52, status: "watch" },
+  { zone: "Cilindro 26", score: 0.41, status: "watch" },
+  { zone: "Virola Este", score: 0.35, status: "normal" },
+  { zone: "Cilindro 27", score: 0.18, status: "normal" },
+  { zone: "Cilindro 30", score: 0.12, status: "normal" },
+];
+
+const furnaceLayout = [
+  { id: "cs_norte", x: 70, y: 40, w: 180, h: 60, label: "C. SUPERIORES NORTE" },
+  { id: "v_este", x: 70, y: 110, w: 85, h: 50, label: "VIROLA ESTE" },
+  { id: "v_oeste", x: 165, y: 110, w: 85, h: 50, label: "VIROLA OESTE" },
+  { id: "c25", x: 70, y: 172, w: 85, h: 46 },
+  { id: "c26", x: 165, y: 172, w: 85, h: 46 },
+  { id: "c27", x: 70, y: 226, w: 85, h: 46 },
+  { id: "c28", x: 165, y: 226, w: 85, h: 46 },
+  { id: "c29", x: 70, y: 280, w: 85, h: 46 },
+  { id: "c30", x: 165, y: 280, w: 85, h: 46 },
+];
+
+let selectedZone = "c28";
+let chartOv = null;
+let chartPr = null;
+
+// ──────────────────────────────────────────
+// GENERATE CHART DATA
+// ──────────────────────────────────────────
+function generateChartData(base, variance, points) {
+  points = points || 48;
+  const labels = [], temps = [], predicted = [], upper = [], lower = [];
+  let val = base - 8;
+  for (let i = 0; i < points; i++) {
+    val += (Math.random() - 0.4) * variance;
+    val = Math.max(base - 12, Math.min(base + 15, val));
+    labels.push(String(Math.floor(i / 2)).padStart(2, '0') + ':' + (i % 2 === 0 ? '00' : '30'));
+    temps.push(+val.toFixed(1));
+    if (i > points - 12) {
+      const p = +(val + (Math.random() - 0.3) * 3).toFixed(1);
+      predicted.push(p);
+      upper.push(+(p + 4).toFixed(1));
+      lower.push(+(p - 4).toFixed(1));
+    } else {
+      predicted.push(null);
+      upper.push(null);
+      lower.push(null);
+    }
+  }
+  return { labels, temps, predicted, upper, lower };
+}
+
+const chartData = generateChartData(48, 3.5);
+
+// ──────────────────────────────────────────
+// CLOCK
+// ──────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent = now.toLocaleTimeString('es-PE');
+  document.getElementById('dateDisplay').textContent = now.toLocaleDateString('es-PE', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ──────────────────────────────────────────
+// TABS
+// ──────────────────────────────────────────
+document.querySelectorAll('.tab-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    this.classList.add('active');
+    document.getElementById('tab-' + this.dataset.tab).classList.add('active');
+  });
+});
+
+// ──────────────────────────────────────────
+// HELPERS
+// ──────────────────────────────────────────
+function getZoneColor(id) {
+  const z = zones.find(z => z.id === id);
+  if (!z) return '#1e293b';
+  if (z.status === 'critical') return '#ef4444';
+  if (z.status === 'warning') return '#f59e0b';
+  return '#22d3ee';
+}
+
+function svgEl(tag, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    el.setAttribute(k.replace(/([A-Z])/g, '-$1').toLowerCase(), String(v));
+  }
+  return el;
+}
+
+// ──────────────────────────────────────────
+// FURNACE SVG
+// ──────────────────────────────────────────
+function renderFurnace() {
+  const svg = document.getElementById('furnaceSvg');
+  svg.innerHTML = '';
+  const ff = 'JetBrains Mono';
+
+  // Background structure
+  const bg = svgEl('rect', { x: 60, y: 30, width: 200, height: 320, rx: 8, fill: '#0c1929', stroke: '#1e3a5f', strokeWidth: 1.5 });
+  svg.appendChild(bg);
+  const glow = svgEl('rect', { x: 60, y: 30, width: 200, height: 320, rx: 8, fill: 'none', stroke: '#22d3ee', strokeWidth: 0.3, opacity: 0.3 });
+  svg.appendChild(glow);
+
+  // Chimney ducts
+  const p1 = svgEl('path', { d: 'M70 60 L30 20', stroke: '#1e3a5f', strokeWidth: 8, fill: 'none', strokeLinecap: 'round' });
+  svg.appendChild(p1);
+  const p2 = svgEl('path', { d: 'M250 60 L290 20', stroke: '#1e3a5f', strokeWidth: 8, fill: 'none', strokeLinecap: 'round' });
+  svg.appendChild(p2);
+
+  // Zone rectangles
+  furnaceLayout.forEach(fz => {
+    const z = zones.find(z => z.id === fz.id);
+    const g = svgEl('g');
+    g.style.cursor = 'pointer';
+    g.addEventListener('click', () => { selectedZone = fz.id; renderAll(); });
+
+    const rect = svgEl('rect', { x: fz.x, y: fz.y, width: fz.w, height: fz.h, rx: 4, fill: getZoneColor(fz.id), opacity: selectedZone === fz.id ? 1 : 0.7 });
+    rect.style.transition = 'all 0.3s';
+    g.appendChild(rect);
+
+    const label = fz.label || (z ? z.name.toUpperCase() : '');
+    const t1 = svgEl('text', { x: fz.x + fz.w / 2, y: fz.y + fz.h / 2 - 6, textAnchor: 'middle', fill: 'white', fontSize: fz.h > 50 ? 10 : 9, fontWeight: 600, fontFamily: ff });
+    t1.style.pointerEvents = 'none';
+    t1.textContent = label;
+    g.appendChild(t1);
+
+    const t2 = svgEl('text', { x: fz.x + fz.w / 2, y: fz.y + fz.h / 2 + 10, textAnchor: 'middle', fill: 'white', fontSize: fz.h > 50 ? 14 : 13, fontWeight: 700, fontFamily: ff });
+    t2.style.pointerEvents = 'none';
+    t2.textContent = z ? z.temp + '°C' : '';
+    g.appendChild(t2);
+
+    svg.appendChild(g);
+  });
+
+  // Base ellipse
+  const el = svgEl('ellipse', { cx: 160, cy: 365, rx: 70, ry: 14, fill: 'none', stroke: '#1e3a5f', strokeWidth: 1.5 });
+  svg.appendChild(el);
+  const bt = svgEl('text', { x: 160, y: 369, textAnchor: 'middle', fill: '#64748b', fontSize: 8, fontFamily: ff });
+  bt.textContent = 'BASE DEL HORNO';
+  svg.appendChild(bt);
+
+  // Orientation labels
+  [['E', 55, 260, 'end'], ['O', 265, 260, 'start'], ['N', 160, 25, 'middle'], ['S', 160, 390, 'middle']].forEach(([t, x, y, a]) => {
+    const txt = svgEl('text', { x, y, textAnchor: a, fill: '#475569', fontSize: 9, fontWeight: 600, fontFamily: ff });
+    txt.textContent = t;
+    svg.appendChild(txt);
+  });
+}
+
+// ──────────────────────────────────────────
+// ZONE DETAIL
+// ──────────────────────────────────────────
+function renderZoneDetail() {
+  const z = zones.find(z => z.id === selectedZone);
+  if (!z) return;
+
+  const arrow = z.trend === 'up' ? '↑' : z.trend === 'down' ? '↓' : '→';
+  const trendColor = z.trend === 'up' ? '#f59e0b' : z.trend === 'down' ? '#34d399' : '#94a3b8';
+  const tempColor = z.status === 'critical' ? '#ef4444' : z.status === 'warning' ? '#fbbf24' : '#22d3ee';
+  const badgeLabel = z.status === 'critical' ? 'CRÍTICO' : z.status === 'warning' ? 'PRECAUCIÓN' : 'NORMAL';
+
+  let html = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span style="font-size:13px;font-weight:700;color:#f1f5f9">${z.name}</span>
+      <span class="badge badge-${z.status}">${badgeLabel}</span>
+    </div>
+    <div class="detail-grid">
+      <div class="detail-box">
+        <div class="detail-label">TEMPERATURA</div>
+        <div class="detail-value" style="color:${tempColor}">${z.temp}°C</div>
+      </div>
+      <div class="detail-box">
+        <div class="detail-label">TENDENCIA</div>
+        <div class="detail-value" style="color:${trendColor}">${arrow}</div>
+      </div>
+    </div>`;
+
+  if (z.pred) {
+    html += `
+    <div class="ai-pred-box">
+      <span style="font-size:14px">🧠</span>
+      <div>
+        <div style="font-size:10px;color:#a78bfa;font-weight:600">PREDICCIÓN IA</div>
+        <div style="font-size:11px;color:#c4b5fd">Alcanzará ${z.pred.target}°C en ~${z.pred.hours}h</div>
+      </div>
+    </div>`;
+  }
+
+  document.getElementById('zoneDetail').innerHTML = html;
+  document.getElementById('trendLabel').textContent = 'TENDENCIA DE TEMPERATURA · ' + z.name.toUpperCase() + ' · ÚLTIMAS 24 HORAS';
+  document.getElementById('predLabel').textContent = 'FORECASTING · ' + z.name.toUpperCase() + ' · PREDICCIÓN A 8 HORAS';
+}
+
+// ──────────────────────────────────────────
+// ZONE GRID
+// ──────────────────────────────────────────
+function renderZoneGrid() {
+  document.getElementById('zoneGrid').innerHTML = zones.map(z => {
+    const c = z.status === 'critical' ? '#ef4444' : z.status === 'warning' ? '#fbbf24' : '#22d3ee';
+    const sel = selectedZone === z.id ? ' selected' : '';
+    const arrow = z.trend === 'up' ? '↑' : z.trend === 'down' ? '↓' : '→';
+    return `<div class="zone-card${sel}" onclick="selectedZone='${z.id}';renderAll()">
+      <div style="font-size:8px;color:#64748b;letter-spacing:0.5px;margin-bottom:4px">${z.name.toUpperCase()}</div>
+      <div style="font-size:18px;font-weight:800;color:${c}">${z.temp}°</div>
+      <div style="font-size:10px;margin-top:2px">${arrow}</div>
+    </div>`;
+  }).join('');
+}
+
+// ──────────────────────────────────────────
+// CHARTS
+// ──────────────────────────────────────────
+function initCharts() {
+  const baseOpts = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0a1930',
+        borderColor: '#1e3a5f',
+        borderWidth: 1,
+        titleColor: '#94a3b8',
+        bodyColor: '#e2e8f0',
+        titleFont: { family: 'JetBrains Mono' },
+        bodyFont: { family: 'JetBrains Mono', size: 11 },
+        padding: 10,
+        cornerRadius: 8,
+      },
+      annotation: {
+        annotations: {
+          maxLine: { type: 'line', yMin: 60, yMax: 60, borderColor: '#ef4444', borderDash: [6, 4], borderWidth: 1.5,
+            label: { display: true, content: 'MÁX 60°C', position: 'end', backgroundColor: 'transparent', color: '#ef4444', font: { size: 10, family: 'JetBrains Mono' } }
+          },
+          minLine: { type: 'line', yMin: 40, yMax: 40, borderColor: '#22c55e', borderDash: [6, 4], borderWidth: 1.5,
+            label: { display: true, content: 'MÍN 40°C', position: 'end', backgroundColor: 'transparent', color: '#22c55e', font: { size: 10, family: 'JetBrains Mono' } }
+          },
+        }
+      }
+    },
+    scales: {
+      x: { ticks: { color: '#475569', font: { family: 'JetBrains Mono', size: 9 }, maxTicksLimit: 12 }, grid: { color: '#1e293b' } },
+      y: { min: 35, max: 70, ticks: { color: '#475569', font: { family: 'JetBrains Mono', size: 10 } }, grid: { color: '#1e293b' } },
+    }
+  };
+
+  // Overview chart
+  chartOv = new Chart(document.getElementById('chartOverview'), {
+    type: 'line',
+    data: {
+      labels: chartData.labels,
+      datasets: [{
+        data: chartData.temps,
+        borderColor: '#06b6d4',
+        backgroundColor: 'rgba(6, 182, 212, 0.15)',
+        fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2,
+      }]
+    },
+    options: baseOpts,
+  });
+
+  // Prediction chart
+  const predOpts = JSON.parse(JSON.stringify(baseOpts));
+  predOpts.plugins.annotation.annotations.maxLine.label = { display: false };
+  predOpts.plugins.annotation.annotations.minLine.label = { display: false };
+
+  chartPr = new Chart(document.getElementById('chartPrediction'), {
+    type: 'line',
+    data: {
+      labels: chartData.labels,
+      datasets: [
+        { data: chartData.upper, borderColor: 'transparent', backgroundColor: 'rgba(139, 92, 246, 0.12)', fill: true, tension: 0.3, pointRadius: 0 },
+        { data: chartData.lower, borderColor: 'transparent', backgroundColor: '#040b18', fill: true, tension: 0.3, pointRadius: 0 },
+        { data: chartData.temps, borderColor: '#06b6d4', backgroundColor: 'transparent', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 2 },
+        { data: chartData.predicted, borderColor: '#8b5cf6', backgroundColor: 'transparent', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 2, borderDash: [6, 3] },
+      ]
+    },
+    options: predOpts,
+  });
+}
+
+// ──────────────────────────────────────────
+// PREDICTION CARDS
+// ──────────────────────────────────────────
+function renderPredictions() {
+  document.getElementById('predictionCards').innerHTML = zones.filter(z => z.pred).map(z => `
+    <div class="prediction-card">
+      <div style="font-size:10px;color:#94a3b8;font-weight:600;margin-bottom:6px">${z.name}</div>
+      <div style="font-size:28px;font-weight:800;color:#8b5cf6">${z.pred.hours}h</div>
+      <div style="font-size:10px;color:#64748b;margin-top:2px">para alcanzar ${z.pred.target}°C</div>
+      <div style="font-size:10px;color:#fbbf24;margin-top:4px;font-weight:600">Actual: ${z.temp}°C</div>
+    </div>`).join('');
+}
+
+// ──────────────────────────────────────────
+// ANOMALY GRID
+// ──────────────────────────────────────────
+function renderAnomalies() {
+  const colors = { anomaly: '#ef4444', watch: '#fbbf24', normal: '#34d399' };
+  const borders = { anomaly: '#ef444466', watch: '#f59e0b33', normal: '#1e3a5f' };
+  const labels = { anomaly: 'ANOMALÍA', watch: 'EN OBSERVACIÓN', normal: 'NORMAL' };
+
+  document.getElementById('anomalyGrid').innerHTML = anomalyScores.map(a => `
+    <div class="anomaly-card" style="border:1px solid ${borders[a.status]}">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+        <span style="font-size:11px;color:#94a3b8;font-weight:600">${a.zone}</span>
+        <span style="font-size:11px;font-weight:800;color:${colors[a.status]}">${a.score.toFixed(2)}</span>
+      </div>
+      <div class="deg-bar-track" style="height:4px">
+        <div class="deg-bar-fill" style="width:${a.score * 100}%;background:${colors[a.status]}"></div>
+      </div>
+      <div style="font-size:9px;color:#475569;margin-top:4px">Umbral: 0.65 · ${labels[a.status]}</div>
+    </div>`).join('');
+}
+
+// ──────────────────────────────────────────
+// ALERTS
+// ──────────────────────────────────────────
+function renderAlerts() {
+  const icons = { critical: '🔴', warning: '🟡', normal: '🟢', 'ai-warning': '🧠', 'ai-anomaly': '🧠', 'ai-info': '🧠' };
+  const borderColors = { critical: '#ef4444', warning: '#f59e0b', normal: '#22c55e', 'ai-warning': '#8b5cf6', 'ai-anomaly': '#8b5cf6', 'ai-info': '#8b5cf6' };
+
+  document.getElementById('alertsList').innerHTML = alertsData.map(a => `
+    <div class="alert-item" style="border-left:3px solid ${borderColors[a.type]}">
+      <span style="font-size:14px;flex-shrink:0;margin-top:1px">${icons[a.type]}</span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">
+          <span style="color:#94a3b8;font-size:11px;font-weight:600">${a.zone}</span>
+          <span style="color:#475569;font-size:10px">${a.time}</span>
+        </div>
+        <div style="color:#cbd5e1;font-size:12px;line-height:1.4">${a.msg}</div>
+        ${a.ai ? '<span style="font-size:9px;color:#8b5cf6;font-weight:600;letter-spacing:0.5px;margin-top:3px;display:inline-block">IA · MODELO PREDICTIVO</span>' : ''}
+      </div>
+    </div>`).join('');
+}
+
+// ──────────────────────────────────────────
+// CAMERAS
+// ──────────────────────────────────────────
+function renderCameras() {
+  document.getElementById('camerasList').innerHTML = ['CAM-01 Norte', 'CAM-02 Sur', 'CAM-03 Este', 'CAM-04 Oeste'].map(c => `
+    <div class="cam-row">
+      <span style="font-size:11px;color:#94a3b8">${c}</span>
+      <div style="display:flex;align-items:center;gap:6px">
+        <div style="width:6px;height:6px;border-radius:50%;background:#34d399"></div>
+        <span style="font-size:10px;color:#34d399;font-weight:600">EN LÍNEA</span>
+      </div>
+    </div>`).join('');
+}
+
+// ──────────────────────────────────────────
+// DEGRADATION
+// ──────────────────────────────────────────
+function renderDegradation() {
+  const colors = { ok: '#22d3ee', low: '#34d399', medium: '#fbbf24', high: '#ef4444' };
+
+  // Bars
+  document.getElementById('degBars').innerHTML = degradationData.map(d => `
+    <div style="margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+        <span style="color:#94a3b8;font-size:12px">${d.zone}</span>
+        <span style="color:${colors[d.status]};font-size:12px;font-weight:700">${d.value}%</span>
+      </div>
+      <div class="deg-bar-track">
+        <div class="deg-bar-fill" style="width:${d.value}%;background:linear-gradient(90deg,${colors[d.status]}88,${colors[d.status]})"></div>
+      </div>
+    </div>`).join('');
+
+  // Scale
+  const scaleItems = [
+    { range: '0–20%', label: 'Estado óptimo', desc: 'Comportamiento térmico normal', color: '#22d3ee' },
+    { range: '20–50%', label: 'Desgaste moderado', desc: 'Incremento gradual en T° normalizada', color: '#34d399' },
+    { range: '50–75%', label: 'Desgaste significativo', desc: 'Planificar mantenimiento preventivo', color: '#fbbf24' },
+    { range: '75–100%', label: 'Estado crítico', desc: 'Mantenimiento prioritario', color: '#ef4444' },
+  ];
+  document.getElementById('degScale').innerHTML = scaleItems.map((s, i) => `
+    <div class="scale-item" ${i === 3 ? 'style="border:none"' : ''}>
+      <div style="width:4px;border-radius:2px;background:${s.color};flex-shrink:0"></div>
+      <div>
+        <div style="font-size:11px;color:${s.color};font-weight:700">${s.range} — ${s.label}</div>
+        <div style="font-size:10px;color:#64748b;margin-top:2px">${s.desc}</div>
+      </div>
+    </div>`).join('');
+
+  // Huella
+  const huellaItems = [
+    { label: 'ENERO 2026 (BASELINE)', color: '#22d3ee', border: '#1e3a5f', bg: 'linear-gradient(180deg, #1a1a6e, #2d1b69 40%, #5b2170)', temp: '46.2°C' },
+    { label: 'FEBRERO 2026', color: '#64748b', border: '#1e3a5f', bg: 'linear-gradient(180deg, #1a1a6e, #5b2170 30%, #a83279)', temp: '50.1°C' },
+    { label: 'MARZO 2026 (ACTUAL)', color: '#ef4444', border: '#ef444444', bg: 'linear-gradient(180deg, #2d1b69, #a83279 25%, #e8522e 60%, #f5a623)', temp: '55.2°C' },
+  ];
+  document.getElementById('huellaGrid').innerHTML = huellaItems.map(h => `
+    <div class="huella-card" style="border-color:${h.border}">
+      <div style="font-size:9px;color:${h.color};font-weight:600;margin-bottom:8px">${h.label}</div>
+      <div style="height:100px;border-radius:6px;background:${h.bg}"></div>
+      <div style="font-size:10px;color:#94a3b8;margin-top:6px;text-align:center">T° máx: ${h.temp}</div>
+    </div>`).join('');
+}
+
+// ──────────────────────────────────────────
+// RENDER ALL
+// ──────────────────────────────────────────
+function renderAll() {
+  renderFurnace();
+  renderZoneDetail();
+  renderZoneGrid();
+  renderPredictions();
+  renderAnomalies();
+  renderAlerts();
+  renderCameras();
+  renderDegradation();
+}
+
+// ──────────────────────────────────────────
+// INIT
+// ──────────────────────────────────────────
+renderAll();
+initCharts();
+</script>
+</body>
+</html>
